@@ -51,3 +51,16 @@
 ## Requirements and known limits
 
 Windows x64 and Microsoft Edge WebView2 are required for the distributed build. OCR depends on installed Windows OCR languages. File previews are simplified and do not reproduce every Office layout. The executable is unsigned and may trigger SmartScreen. The code retains legacy format bytes and storage identifiers for existing users, independently of displayed branding.
+
+## Help and capture controls
+
+- Ctrl + H or Help & Guide opens a nine-step walkthrough and the captured-screenshot gallery. Use Previous, Next, Finish or Skip Tour.
+- Ctrl + Shift + Q toggles Chain Mode. Ctrl + Shift + V pastes the next item while it is active. Text, copied files and screenshots join the queue. Sensitive text also enters normal history in this mode. Capture pause and app exclusions still apply.
+- Code-pattern detection takes precedence over automatic sensitive-text detection. Code containing credentials therefore stays outside the vault unless moved there explicitly.
+- Vault Auto-Destruct sits above Capture status. It persists between sessions and controls a 60-second timer for new vault captures. Existing timers are not cancelled by switching it off.
+- Capture changes show immediate feedback. Cleaned links show Tracking removed, and OCR, Redact, Transform and Queue actions appear directly on cards.
+- Document cards support a two-minute local QR download bridge for files up to 20 MB. Keep the sharing panel open until download completes.
+
+## First-launch introduction
+
+A spotlight and arrow introduce important controls on the first launch of this version. Previous, Next, Skip intro and Finish let you control the tour. Its seen flag is saved in the current app profile when it first opens, so it does not automatically reopen on later launches. Clearing app profile data resets this flag. Help & Guide remains available on demand with Ctrl + H.

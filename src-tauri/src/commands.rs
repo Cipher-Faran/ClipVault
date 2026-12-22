@@ -66,8 +66,9 @@ pub fn get_folder_counts(state: State<'_, AppState>) -> Result<FolderCounts, Str
 }
 
 #[tauri::command]
-pub fn set_stack_mode(enabled: bool, state: State<'_, AppState>) {
+pub fn set_stack_mode(enabled: bool, state: State<'_, AppState>, app: AppHandle) {
     state.stack.store(enabled, Ordering::SeqCst);
+    let _ = app.emit("stack-changed", enabled);
 }
 
 #[tauri::command]
@@ -78,7 +79,11 @@ pub fn copy_clip(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), String> {
-    let content = classifier::clean_link(&content);
+    let cleaned = classifier::clean_link(&content);
+    if cleaned != content {
+        let _ = app.emit("url-cleaned", ());
+    }
+    let content = cleaned;
     let hash = crypto::hash_content(&content);
     let expected = hash.clone();
     {
@@ -301,7 +306,15 @@ pub async fn paste_clip(
     app: AppHandle,
 ) -> Result<(), String> {
     let expected = crypto::hash_content(&classifier::clean_link(&content));
-    copy_clip(None, None, content, state.clone(), app.clone())?;
+    let file = id.and_then(|id| state.db.preview_path(id).ok());
+    if let Some(path) = file.as_ref() {
+        if !Path::new(path).exists() {
+            return Err("File moved or removed".into());
+        }
+        watcher::copy_file(path)?;
+    } else {
+        copy_clip(None, None, content, state.clone(), app.clone())?;
+    }
     let seq = watcher::clipboard_sequence();
 
     if let Some(win) = app.get_webview_window("quick-paste") {
@@ -311,6 +324,12 @@ pub async fn paste_clip(
     // Give the OS a brief moment to restore focus to the previously active window
     tauri::async_runtime::spawn_blocking(move || {
         thread::sleep(Duration::from_millis(85));
+        if file.is_some() {
+            if watcher::clipboard_sequence() != seq {
+                return Err("Clipboard changed before paste".into());
+            }
+            return watcher::simulate_paste();
+        }
         let mut clipboard = Clipboard::new().map_err(|e| e.to_string())?;
         if crypto::hash_content(&clipboard.get_text().map_err(|e| e.to_string())?) != expected {
             return Err("Clipboard changed before paste. Please try again.".to_string());
@@ -457,6 +476,22 @@ pub async fn paste_queue_item(
     if !cfg!(windows) {
         return Err("Direct paste currently requires Windows".into());
     }
+    if state.db.queue_kind(id)? == "image" {
+        copy_image(id, app.clone(), state.clone())?;
+        let seq = watcher::clipboard_sequence();
+        tauri::async_runtime::spawn_blocking(move || {
+            if seq != watcher::clipboard_sequence() {
+                return Err("Clipboard changed before paste".into());
+            }
+            watcher::simulate_paste()
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        if state.db.burns(id, None)? {
+            watcher::finish_burn(app, seq, vec![id]);
+        }
+        return Ok(());
+    }
     let content = state.db.queue_text(id)?;
     paste_clip(Some(id), content, state, app).await
 }
@@ -535,7 +570,40 @@ pub fn share_image(id: i64, app: AppHandle) -> Result<String, String> {
     use std::net::{TcpListener, UdpSocket};
     let sharing = app.state::<AppState>().sharing.clone();
     let generation = sharing.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
-    let bytes = screenshot_bytes(&app, id)?;
+    let file_path = app.state::<AppState>().db.preview_path(id).ok();
+    let extension = file_path
+        .as_ref()
+        .and_then(|p| Path::new(p).extension())
+        .and_then(|e| e.to_str())
+        .filter(|e| e.len() < 12 && e.chars().all(|c| c.is_ascii_alphanumeric()))
+        .unwrap_or("bin")
+        .to_ascii_lowercase();
+    let bytes = if let Some(path) = file_path.as_ref() {
+        let file = std::fs::File::open(path).map_err(|_| "File moved or inaccessible")?;
+        if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+            return Err("Cannot share a folder".into());
+        }
+        let mut data = Vec::new();
+        file.take(20 * 1024 * 1024 + 1)
+            .read_to_end(&mut data)
+            .map_err(|e| e.to_string())?;
+        if data.len() > 20 * 1024 * 1024 {
+            return Err("Share files up to 20 MB".into());
+        }
+        data
+    } else {
+        screenshot_bytes(&app, id)?
+    };
+    let download_name = if file_path.is_some() {
+        format!("ZyphClip.{extension}")
+    } else {
+        "ZyphClip.png".into()
+    };
+    let landing = if file_path.is_some() {
+        format!("<!doctype html><meta name=viewport content='width=device-width'><title>ZyphClip</title><h1>Shared file</h1><p>Save this file to your device.</p><a download href='{download_name}'>Download {download_name}</a>").into_bytes()
+    } else {
+        include_bytes!("phone.html").to_vec()
+    };
     let route = UdpSocket::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
     route.connect("192.0.2.1:80").map_err(|e| e.to_string())?;
     let ip = route.local_addr().map_err(|e| e.to_string())?.ip();
@@ -574,11 +642,12 @@ pub fn share_image(id: i64, app: AppHandle) -> Result<String, String> {
                     }
                 }
                 if !active()
-                    || app
-                        .state::<AppState>()
-                        .db
-                        .screenshot_path(id, true)
-                        .is_err()
+                    || (if file_path.is_some() {
+                        app.state::<AppState>().db.preview_path(id)
+                    } else {
+                        app.state::<AppState>().db.screenshot_path(id, true)
+                    })
+                    .is_err()
                 {
                     break;
                 }
@@ -587,22 +656,31 @@ pub fn share_image(id: i64, app: AppHandle) -> Result<String, String> {
                 let method = parts.next().unwrap_or("");
                 let target = parts.next().unwrap_or("");
                 let page = format!("/{token}/");
-                let image = format!("{page}ZyphClip.png");
+                let image = format!("{page}{download_name}");
                 let (status, kind, body) = if !matches!(method, "GET" | "HEAD") {
                     ("405 Method Not Allowed", "text/plain", &[][..])
                 } else if target == page {
+                    ("200 OK", "text/html; charset=utf-8", landing.as_slice())
+                } else if target == image {
                     (
                         "200 OK",
-                        "text/html; charset=utf-8",
-                        include_bytes!("phone.html").as_slice(),
+                        if file_path.is_some() {
+                            "application/octet-stream"
+                        } else {
+                            "image/png"
+                        },
+                        bytes.as_slice(),
                     )
-                } else if target == image {
-                    ("200 OK", "image/png", bytes.as_slice())
                 } else {
                     ("404 Not Found", "text/plain", &[][..])
                 };
+                let disposition = if file_path.is_some() && target == image {
+                    format!("Content-Disposition: attachment; filename=\"{download_name}\"\r\n")
+                } else {
+                    String::new()
+                };
                 let header = format!(
-                    "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\n{disposition}Content-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
                     body.len()
                 );
                 if stream.write_all(header.as_bytes()).is_ok() && method == "GET" {
@@ -708,4 +786,33 @@ pub async fn preview_file(id: i64, app: AppHandle) -> Result<Vec<u8>, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn copy_file_clip(id: i64, state: State<'_, AppState>) -> Result<(), String> {
+    let path = state.db.preview_path(id)?;
+    if !Path::new(&path).exists() {
+        return Err("File moved or removed".into());
+    }
+    watcher::copy_file(&path)?;
+    watcher::arm(&state, [id], watcher::clipboard_sequence());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_vault_auto_destruct(state: State<'_, AppState>) -> Result<bool, String> {
+    state.db.auto_destruct()
+}
+#[tauri::command]
+pub fn set_vault_auto_destruct(enabled: bool, state: State<'_, AppState>) -> Result<(), String> {
+    state.db.set_auto_destruct(enabled)
+}
+#[tauri::command]
+pub fn get_stack_mode(state: State<'_, AppState>) -> bool {
+    state.stack.load(Ordering::SeqCst)
+}
+
+#[tauri::command]
+pub fn get_screenshots(state: State<'_, AppState>) -> Result<Vec<ClipItem>, String> {
+    state.db.screenshots()
 }

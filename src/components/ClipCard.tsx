@@ -45,6 +45,7 @@ interface ClipCardProps {
 
 interface ImageMeta {
   source_app?: string;
+  url_cleaned?:boolean;
   width?: number;
   height?: number;
   file_path?: string;
@@ -168,7 +169,7 @@ export const ClipCard: React.FC<ClipCardProps> = ({
         .catch(() => showTempNote("Copy failed"));
       return;
     }
-    try { await onCopy(clip.content, clip.id); } catch { showTempNote("Copy failed"); return; }
+    try { if(clip.clip_type==="file") await invoke("copy_file_clip",{id:clip.id}); else await onCopy(clip.content, clip.id); } catch { showTempNote("Copy failed"); return; }
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -244,7 +245,7 @@ export const ClipCard: React.FC<ClipCardProps> = ({
     <header><span className="kind"><Icon/>{type.name}</span>
       <div className="tile-actions">
         {pick ? <button aria-label="Select text clip" aria-pressed={!!pick.rank} onClick={pick.toggle}>{pick.rank||"○"}</button> :
-          clip.clip_type!=="file" && !isLockedVaultItem && <button title="Share QR" onClick={()=>onShowQr(clip)}><QrCode/></button>}
+          !isLockedVaultItem && <button title="Share QR" onClick={()=>onShowQr(clip)}><QrCode/></button>}
         {!clip.is_vault && <button title={clip.is_pinned ? "Unpin" : "Pin clip"} aria-pressed={clip.is_pinned} onClick={()=>onTogglePin(clip.id)}><Pin/></button>}
         <button title="Clip actions" onClick={()=>setActions(true)}><MoreHorizontal/></button>
       </div>
@@ -253,11 +254,18 @@ export const ClipCard: React.FC<ClipCardProps> = ({
       {clip.clip_type === "image" && !isSecretMasked ? <img src={clip.content} alt="Copied image"/> :
         <>{clip.category==="color" && !isSecretMasked && <i className="swatch" style={{backgroundColor:parsedMeta?.color || clip.content}}/>}<span>{preview}</span></>}
     </button>
+    {parsedMeta?.url_cleaned && <small className="clean-badge" title="Tracking parameters detected & removed">Tracking removed</small>}
     <footer><div className="clip-origin" title={clip.updated_at}>
       <span className="source-badge">{parsedMeta?.source_app || "Local"}</span>
       {remainingSec !== null ? <><Timer/>{remainingSec}s</> : clip.burn_after_paste ? <><Flame/>Burn after paste</> : null}
-    </div><button className="copy-chip" aria-label={clip.clip_type==="image"?"Copy image":clip.clip_type==="file"?"Copy path":"Copy clip"} data-copied={copied} disabled={isLockedVaultItem} onClick={handleCopy}>
+    </div><button className="copy-chip" aria-label={clip.clip_type==="image"?"Copy image":clip.clip_type==="file"?"Copy file":"Copy clip"} data-copied={copied} disabled={isLockedVaultItem} onClick={handleCopy}>
       {copied ? <Check key="check"/> : <Copy key="copy"/>}{copied ? "Copied" : "Copy"}</button></footer>
+    {!isLockedVaultItem && <div className="quick-tools">
+      {clip.clip_type==="image" && <button disabled={reading} title="Extract text locally using Windows OCR" onClick={extract}>{reading?"Reading...":"Extract text"}</button>}
+      {!clip.is_vault && <button title="Add this item to the paste queue" disabled={queued} onClick={()=>onQueue(clip)}>{queued?"Queued":"Add to queue"}</button>}
+      {clip.clip_type==="text" && <button title="Plain text, JSON, Base64 and case tools" onClick={()=>setActions(true)}>Transform</button>}
+      {clip.clip_type==="text" && <button title="Copy with recognizable sensitive data masked" onClick={()=>onCopy(redactContacts(clip.content),clip.id).then(()=>showTempNote("Redacted copy ready")).catch(()=>showTempNote("Copy failed"))}>Redact</button>}
+    </div>}
     {statusNote && <div role="status" className="clip-note">{statusNote}</div>}
     {remainingSec !== null && <i className="expiry-track"><i style={{width:progressPct+"%"}}/></i>}
     {actions && <Sheet label="Clip actions" close={closeActions}><div className="action-sheet">
@@ -269,14 +277,14 @@ export const ClipCard: React.FC<ClipCardProps> = ({
         {clip.tags.filter(tag=>tag!==clip.category).map(tag=>" / "+tag)}</small>
       <div className="action-grid">
         {clip.clip_type==="image" && !isLockedVaultItem && <button disabled={reading} onClick={extract}>{reading?"Reading…":"Extract Text (OCR)"}</button>}
-        <button onClick={handleCopy} disabled={isLockedVaultItem}><Copy/>{copied ? "Copied" : clip.clip_type==="file" ? "Copy path" : "Copy clip"}</button>
-        {clip.clip_type==="text" && !clip.is_vault && <button disabled={queued} onClick={()=>{onQueue(clip);closeActions();}}><ListPlus/>{queued?"Queued":"Add to queue"}</button>}
+        <button onClick={handleCopy} disabled={isLockedVaultItem}><Copy/>{copied ? "Copied" : clip.clip_type==="file" ? "Copy file" : "Copy clip"}</button>
+        {!clip.is_vault && <button disabled={queued} onClick={()=>{onQueue(clip);closeActions();}}><ListPlus/>{queued?"Queued":"Add to queue"}</button>}
         {clip.clip_type==="text" && !isLockedVaultItem && <>
           <button onClick={()=>{closeActions();onShowQr(clip);}}><QrCode/>Share QR</button>
           {redactContacts(clip.content)!==clip.content && <button onClick={async()=>{try{await onCopy(redactContacts(clip.content),clip.id);showTempNote("Redacted copy ready");}catch{showTempNote("Copy failed");}}}><EyeOff/>Copy redacted</button>}
         </>}
         {isSensitive && isVaultUnlocked && <button onClick={()=>setRevealed(!revealed)}>{revealed?<EyeOff/>:<Eye/>}{revealed?"Hide":"Reveal"}</button>}
-        {clip.clip_type==="image" && !isLockedVaultItem && <button onClick={()=>{closeActions();onShowQr(clip);}}><QrCode/>Share QR</button>}
+        {["image","file"].includes(clip.clip_type) && !isLockedVaultItem && <button onClick={()=>{closeActions();onShowQr(clip);}}><QrCode/>Share QR</button>}
         {clip.clip_type==="image" && !isLockedVaultItem && <button onClick={handleSavePng}><Download/>Save PNG</button>}
         {clip.clip_type==="file" && !isLockedVaultItem && <button onClick={handleRevealFolder}><FolderOpen/>Reveal in folder</button>}
         {!clip.is_vault && <button onClick={()=>{closeActions();onMoveToVault(clip.id);}}><Lock/>Move to vault</button>}

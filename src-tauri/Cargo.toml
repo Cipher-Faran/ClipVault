@@ -1,6 +1,6 @@
 [package]
 name = "zyphclip"
-version = "1.0.0"
+version = "1.0.1"
 description = "ZyphClip - Smart Cross-Platform Clipboard Manager"
 authors = ["ZyphClip"]
 edition = "2024"

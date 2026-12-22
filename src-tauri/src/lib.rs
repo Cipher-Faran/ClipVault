@@ -21,6 +21,7 @@ pub fn run() {
         Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyV);
 
     let incognito = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyI);
+    let chain = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyQ);
     let queue = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyV);
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -30,6 +31,12 @@ pub fn run() {
                     if event.state() == ShortcutState::Pressed {
                         if shortcut == &incognito {
                             commands::toggle_monitoring(app.state(), app.clone());
+                        } else if shortcut == &chain {
+                            let enabled = !app
+                                .state::<AppState>()
+                                .stack
+                                .load(std::sync::atomic::Ordering::SeqCst);
+                            commands::set_stack_mode(enabled, app.state(), app.clone());
                         } else if shortcut == &queue {
                             let _ = app.emit_to("main", "paste-next", ());
                         }
@@ -78,7 +85,11 @@ pub fn run() {
                 eprintln!("[ZyphClip] Failed to register Ctrl+Shift+V shortcut: {err}");
             }
 
-            for (shortcut, name) in [(incognito, "Ctrl+Alt+I"), (queue, "Ctrl+Alt+V")] {
+            for (shortcut, name) in [
+                (incognito, "Ctrl+Alt+I"),
+                (queue, "Ctrl+Alt+V"),
+                (chain, "Ctrl+Shift+Q"),
+            ] {
                 if let Err(error) = app.global_shortcut().register(shortcut) {
                     eprintln!("[ZyphClip] Could not register {name}: {error}");
                 }
@@ -167,7 +178,12 @@ pub fn run() {
             commands::restore_history,
             commands::get_folder_counts,
             commands::set_stack_mode,
+            commands::get_stack_mode,
+            commands::get_screenshots,
+            commands::get_vault_auto_destruct,
+            commands::set_vault_auto_destruct,
             commands::preview_file,
+            commands::copy_file_clip,
             commands::copy_clip,
             commands::paste_clip,
             commands::hide_quick_paste,

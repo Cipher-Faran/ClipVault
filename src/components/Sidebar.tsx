@@ -14,6 +14,9 @@ import {
 import { FolderCounts, SmartFolderId } from "../types";
 
 interface SidebarProps {
+  autoDestruct:boolean;
+  onAutoDestruct:()=>void;
+  onHelp:()=>void;
   activeFolder: SmartFolderId;
   counts: FolderCounts;
   isVaultUnlocked: boolean;
@@ -40,7 +43,7 @@ const FOLDERS: FolderItem[] = [
   { id: "pinned", label: "Pinned", icon: Pin, countKey: "pinned", accent: "text-amber-400" },
 ];
 
-export function Sidebar({ activeFolder, counts, isVaultUnlocked, isPaused, onSelectFolder, onClearHistory, onOpenSettings, onTogglePause }: SidebarProps) {
+export function Sidebar({ autoDestruct,onAutoDestruct,onHelp,activeFolder, counts, isVaultUnlocked, isPaused, onSelectFolder, onClearHistory, onOpenSettings, onTogglePause }: SidebarProps) {
   const navigation = React.useRef<HTMLElement>(null);
   React.useLayoutEffect(() => {
     const nav = navigation.current;
@@ -65,13 +68,15 @@ export function Sidebar({ activeFolder, counts, isVaultUnlocked, isPaused, onSel
     <div className="wordmark"><img src="/zyphclip.png" width="36" height="36" alt=""/>ZyphClip</div>
     <nav ref={navigation} aria-label="Library navigation">{sections.map(section => <section key={section.title}>
       <h2>{section.title}</h2>{section.items.map(({id,label,icon:Icon,countKey}) =>
-        <button key={id} aria-current={activeFolder===id ? "page" : undefined} onClick={() => onSelectFolder(id)}>
+        <button data-tour={id==="vault"?"vault":undefined} key={id} aria-current={activeFolder===id ? "page" : undefined} onClick={() => onSelectFolder(id)}>
           <Icon/><span>{label}</span><small>{counts[countKey]}</small>
         </button>)}</section>)}</nav>
     <div className="rail-bottom">
+      <button data-tour="help" onClick={onHelp} title="Help & Guide (Ctrl+H)"><span aria-hidden="true">?</span>Help & Guide</button>
       <button onClick={onOpenSettings}><Settings/>Privacy settings</button>
       <button onClick={onClearHistory}><Trash2/>Clear unpinned</button>
-      <button className="capture" aria-pressed={isPaused} title="Toggle capture (Ctrl+Alt+I)" onClick={onTogglePause}>
+      <button data-tour="auto" className="capture" aria-pressed={autoDestruct} onClick={onAutoDestruct} title="Apply a 60-second timer to newly captured vault text"><span>Vault Auto-Destruct</span><b>{autoDestruct?"On":"Off"}</b></button>
+      <button data-tour="capture" className="capture" aria-pressed={isPaused} title="Toggle capture (Ctrl+Alt+I)" onClick={onTogglePause}>
         <i/><span>{isPaused ? "Capture paused" : "Capture active"}</span><span className="switch"/>
       </button>
     </div>

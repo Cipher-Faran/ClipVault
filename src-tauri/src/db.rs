@@ -152,7 +152,7 @@ impl Database {
         is_vault: bool,
         passphrase: Option<&str>,
     ) -> Result<ClipItem, String> {
-        let auto_ttl = if is_vault && category == "secret" {
+        let auto_ttl = if is_vault && self.auto_destruct()? {
             Some(60)
         } else {
             None
@@ -198,8 +198,8 @@ impl Database {
                 let pass = passphrase.ok_or("Unlock the vault before saving a private clip")?;
                 let encrypted = crypto::encrypt(content, pass)?;
                 conn.execute(
-                    "UPDATE clips SET is_vault=1, is_encrypted=1, content=?1 WHERE id=?2",
-                    params![encrypted, id],
+                    "UPDATE clips SET is_vault=1, is_encrypted=1, content=?1, ttl_seconds=?3, expires_at=?4 WHERE id=?2",
+                    params![encrypted, id,auto_ttl_seconds,expires_at],
                 )
                 .map_err(|e| e.to_string())?;
             }
@@ -378,6 +378,23 @@ impl Database {
         Ok(items)
     }
 
+    pub fn screenshots(&self) -> Result<Vec<ClipItem>, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let mut statement=conn.prepare("SELECT id FROM clips WHERE clip_type='image' AND is_vault=0 AND (expires_at IS NULL OR expires_at>?1) ORDER BY updated_at DESC").map_err(|e|e.to_string())?;
+        let ids = statement
+            .query_map([Utc::now().to_rfc3339()], |r| r.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        let mut result = Vec::new();
+        for id in ids {
+            let mut item = Self::fetch_by_id(&conn, id)?;
+            item.content = crate::screenshots::preview(&item.content)?;
+            result.push(item);
+        }
+        Ok(result)
+    }
+
     pub fn preview_path(&self, id: i64) -> Result<String, String> {
         self.conn.lock().map_err(|e|e.to_string())?.query_row("SELECT json_extract(metadata,'$.file_path') FROM clips WHERE id=?1 AND clip_type='file' AND is_vault=0 AND (expires_at IS NULL OR expires_at>?2)",params![id,Utc::now().to_rfc3339()],|r|r.get(0)).map_err(|_|"File is no longer available".into())
     }
@@ -388,9 +405,13 @@ impl Database {
             params![id, unlocked, Utc::now().to_rfc3339()], |r|r.get(0)).map_err(|_|"Screenshot locked or no longer available".into())
     }
 
+    pub fn queue_kind(&self, id: i64) -> Result<String, String> {
+        self.conn.lock().map_err(|e|e.to_string())?.query_row("SELECT clip_type FROM clips WHERE id=?1 AND is_vault=0 AND (expires_at IS NULL OR expires_at>?2)",params![id,Utc::now().to_rfc3339()],|r|r.get(0)).map_err(|_|"Queued clip is no longer available".into())
+    }
+
     pub fn queue_text(&self, id: i64) -> Result<String, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        conn.query_row("SELECT content FROM clips WHERE id=?1 AND is_vault=0 AND clip_type='text' AND (expires_at IS NULL OR expires_at>?2)",
+        conn.query_row("SELECT content FROM clips WHERE id=?1 AND is_vault=0 AND clip_type IN ('text','file') AND (expires_at IS NULL OR expires_at>?2)",
             params![id,Utc::now().to_rfc3339()], |r|r.get(0)).map_err(|_|"Queued clip is no longer available".into())
     }
 
@@ -748,6 +769,21 @@ impl Database {
         }
 
         Ok(valid)
+    }
+
+    pub fn auto_destruct(&self) -> Result<bool, String> {
+        self.conn.lock().map_err(|e|e.to_string())?.query_row("SELECT COALESCE((SELECT value FROM vault_meta WHERE key='vault_auto_destruct'),'1')",[],|r|r.get::<_,String>(0)).map(|v|v=="1").map_err(|e|e.to_string())
+    }
+    pub fn set_auto_destruct(&self, enabled: bool) -> Result<(), String> {
+        self.conn
+            .lock()
+            .map_err(|e| e.to_string())?
+            .execute(
+                "INSERT OR REPLACE INTO vault_meta(key,value) VALUES('vault_auto_destruct',?1)",
+                [if enabled { "1" } else { "0" }],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     pub fn get_blacklist(&self) -> Result<Vec<String>, String> {

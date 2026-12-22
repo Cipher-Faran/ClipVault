@@ -1,3 +1,6 @@
+import {OnboardingTour, INTRO_KEY} from "./components/OnboardingTour";
+import { HelpGuide } from "./components/HelpGuide";
+import { redactContacts } from "./redact";
 import { FilePreview } from "./components/FilePreview";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -63,6 +66,9 @@ function MainApp() {
   const [filters, setFilters] = useState({ kind: "", day: "", source: "" });
   const [panel, setPanel] = useState<"filters" | "queue" | "backup" | null>(null);
   const [queue, setQueue] = useState<{id: number; label: string}[]>([]);
+  const [intro,setIntro]=useState(()=>localStorage.getItem(INTRO_KEY)!=="1");
+  const [help,setHelp]=useState(false);
+  const [autoDestruct,setAutoDestruct]=useState(true);
   const [stack,setStack] = useState(false);
   const [picks,setPicks] = useState<number[]|null>(null);
   const eligible = clips.filter(c=>c.clip_type==="text" && !c.is_vault);
@@ -117,7 +123,10 @@ function MainApp() {
     setPanel("queue");
   }
   useEffect(() => {
-    void invoke("set_stack_mode",{enabled:false}).catch(e=>setNotice(String(e)));
+    void invoke<boolean>("get_stack_mode").then(setStack).catch(e=>setNotice(String(e)));
+    void invoke<boolean>("get_vault_auto_destruct").then(setAutoDestruct).catch(e=>setNotice(String(e)));
+    const cleaned=listen("url-cleaned",()=>setNotice("Tracking parameters detected & removed."));
+    const chainChanged=listen<boolean>("stack-changed",({payload})=>{setStack(payload);setPanel("queue");setNotice(payload?"Chain Mode on. Copied text, including sensitive text, goes to the queue.":"Chain Mode off. Quick Paste restored.")});
     const added=listen<[number,string]>("stack-item",({payload:[id,label]})=>updateQueue([...queueRef.current,{id,label}]));
     const burned=listen<number>("clip-burned",({payload:id})=>{
       updateQueue(queueRef.current.filter(item=>item.id!==id));
@@ -137,7 +146,7 @@ function MainApp() {
         if (String(err).includes("no longer available")) updateQueue(queueRef.current.filter(item => item.id !== first.id));
       } finally { pasting.current = false; }
     });
-    return () => { void burned.then(fn=>fn()); void added.then(fn=>fn()); void replaced.then(fn => fn()); void next.then(fn => fn()); };
+    return () => { void cleaned.then(fn=>fn());void chainChanged.then(fn=>fn()); void burned.then(fn=>fn()); void added.then(fn=>fn()); void replaced.then(fn => fn()); void next.then(fn => fn()); };
   }, []);
   const requestNumber = useRef(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -199,6 +208,7 @@ function MainApp() {
     });
     const unlistenMonitoring = listen<boolean>("monitoring-changed", (e) => {
       setIsPaused(e.payload);
+      setNotice(e.payload?"Capture paused. New copies will not be recorded.":"Capture active. New copies will be recorded.");
     });
     return () => {
       unlistenAdded.then((unlisten) => unlisten());
@@ -210,6 +220,7 @@ function MainApp() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="h") {e.preventDefault();setHelp(true);return;}
       if (document.querySelector("dialog[open]")) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
@@ -256,6 +267,8 @@ function MainApp() {
     try {
       if (clip.clip_type === "image") {
         await invoke("copy_image", {id:clip.id});
+      } else if(clip.clip_type === "file") {
+        await invoke("copy_file_clip",{id:clip.id});
       } else {
         await handleCopy(clip.content, clip.id);
       }
@@ -338,6 +351,9 @@ function MainApp() {
     <div className="workspace flex h-screen w-screen overflow-hidden bg-[#0F1117] text-slate-100">
       {/* Fixed Left Sidebar */}
       <Sidebar
+        autoDestruct={autoDestruct}
+        onAutoDestruct={()=>invoke("set_vault_auto_destruct",{enabled:!autoDestruct}).then(()=>{setAutoDestruct(!autoDestruct);setNotice(!autoDestruct?"Vault Auto-Destruct on for new captures.":"Vault Auto-Destruct off. New vault captures will be kept.")}).catch(e=>setNotice(String(e)))}
+        onHelp={()=>setHelp(true)}
         activeFolder={activeFolder}
         counts={counts}
         isVaultUnlocked={vaultUnlocked}
@@ -352,10 +368,10 @@ function MainApp() {
       <div className="flex flex-1 flex-col overflow-hidden">
         <header className="topbar">
 
-          <label className="lookup"><Search/><input ref={searchInputRef} value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} aria-label="Search history" placeholder="Search clips"/>
+          <label data-tour="search" className="lookup"><Search/><input ref={searchInputRef} value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} aria-label="Search history" placeholder="Search clips"/>
             {searchQuery ? <button aria-label="Clear search" onClick={()=>setSearchQuery("")}><X/></button> : <kbd>Ctrl F</kbd>}
           </label>
-          <div className="layout-switch" data-layout={layout} aria-label="History layout">{(["grid","list"] as const).map(mode=><button key={mode} title={mode+" view"} aria-label={mode+" view"} aria-pressed={layout===mode}
+          <div data-tour="layout" className="layout-switch" data-layout={layout} aria-label="History layout">{(["grid","list"] as const).map(mode=><button key={mode} title={mode+" view"} aria-label={mode+" view"} aria-pressed={layout===mode}
             onClick={()=>{setLayout(mode);localStorage.setItem("library-layout",mode);}}>{mode==="grid"?<Grid2X2/>:<Rows3/>}</button>)}</div>
           <button className="theme-control" aria-label="Switch theme" title="Switch light and dark mode" onClick={()=>{
             const next = theme === "dark" ? "light" : "dark";
@@ -370,9 +386,11 @@ function MainApp() {
           {activeFolder==="vault" && <button onClick={vaultUnlocked?handleLockVault:()=>setShowVaultModal(true)}>
             {vaultUnlocked ? <Lock/> : <LockOpen/>}{vaultUnlocked?"Lock":"Unlock"}</button>}
           {activeFolder!=="vault" && <button aria-pressed={!!picks} onClick={()=>setPicks(picks?null:[])}>{picks?"Cancel":"Select"}</button>}
+          <span data-tour="cleaner" className="clean-badge" title="Common URL tracking parameters are removed automatically from captured links">URL Cleaner on</span>
           <button aria-pressed={panel==="filters"} onClick={()=>setPanel(panel==="filters"?null:"filters")}><SlidersHorizontal/>Filters{Object.values(filters).some(Boolean) && <i className="filter-dot"/>}</button>
-          <button aria-pressed={panel==="queue"} onClick={()=>setPanel(panel==="queue"?null:"queue")}><ListOrdered/>{stack?"Stack on":"Paste queue"}{queue.length>0 && <b>{queue.length}</b>}</button>
-          <button aria-pressed={panel==="backup"} onClick={()=>setPanel(panel==="backup"?null:"backup")}><Archive/>Backup</button>
+          <button data-tour="chain" title="Toggle Chain Mode (Ctrl+Shift+Q)" aria-pressed={stack} onClick={()=>invoke("set_stack_mode",{enabled:!stack}).catch(e=>setNotice(String(e)))}><ListOrdered/>{stack?"Chain on":"Chain Paste"}</button>
+          <button aria-pressed={panel==="queue"} onClick={()=>setPanel(panel==="queue"?null:"queue")}><ListOrdered/>Queue{queue.length>0 && <b>{queue.length}</b>}</button>
+          <button data-tour="backup" aria-pressed={panel==="backup"} onClick={()=>setPanel(panel==="backup"?null:"backup")}><Archive/>Backup</button>
 
         </div>
         {picks && <section className="tools-panel"><div className="toolbar"><strong>{chosen.length} selected · One line break between clips</strong>
@@ -388,7 +406,7 @@ function MainApp() {
         </section>}
         {panel === "queue" && <section className="tools-panel" aria-label="Paste queue">
           <div className="toolbar"><strong>Paste queue</strong><kbd>{stack?"Ctrl + Shift + V":"Ctrl + Alt + V"}</kbd>
-            <button aria-pressed={stack} onClick={()=>invoke("set_stack_mode",{enabled:!stack}).then(()=>setStack(!stack)).catch(e=>setNotice(String(e)))}>{stack?"Stop stack":"Start stack"}</button>
+            <button aria-pressed={stack} onClick={()=>invoke("set_stack_mode",{enabled:!stack}).catch(e=>setNotice(String(e)))}>{stack?"Stop stack":"Start stack"}</button>
             <button disabled={!queue.length} onClick={()=>updateQueue([])}>Clear queue</button></div>
           <p>{stack?"Copy text in order, focus a field and press Ctrl + Shift + V once per item. Stop stack to restore Quick Paste.":queue.length ? "Focus the destination and press the shortcut once per clip." : "Use Add to queue on a text clip. Clips paste in the order you add them."}</p>
           <ol>{queue.map((item,i) => <li key={i+"-"+item.id}><span>{i+1}. {item.label}</span><button aria-label={"Remove queue item " + (i+1)} onClick={() => updateQueue(queueRef.current.filter(q => q !== item))}>Remove</button></li>)}</ol>
@@ -431,7 +449,7 @@ function MainApp() {
                   key={clip.id}
                   pick={picks && clip.clip_type==="text" && !clip.is_vault ? {rank:chosen.findIndex(c=>c.id===clip.id)+1,toggle:()=>togglePick(clip.id)} : undefined}
                   selected={layout==="list" && selected?.id===clip.id}
-                  onSelect={layout==="list" ? ()=>setSelectedId(clip.id) : undefined}
+                  onSelect={()=>{setSelectedId(clip.id);setLayout("list");localStorage.setItem("library-layout","list");}}
                   clip={clip}
                   onQueue={enqueue}
                   queued={queue.some(item => item.id === clip.id)}
@@ -457,16 +475,19 @@ function MainApp() {
             <div className="preview-details">{new Date(selected.updated_at).toLocaleString()}</div>
             <div className="preview-actions">
               <button className="primary-button" onClick={()=>copyPreview(selected)}>
-                {copiedId===selected.id ? <><Check/>Copied</> : <><Copy/>Copy {selected.clip_type==="file"?"path":selected.clip_type}</>}
+                {copiedId===selected.id ? <><Check/>Copied</> : <><Copy/>Copy {selected.clip_type}</>}
               </button>
+              {selected.clip_type==="text" && <button className="quiet-button" title="Mask recognizable contacts, IPs and credentials in a copy" onClick={()=>handleCopy(redactContacts(selected.content),selected.id).then(()=>setNotice("Redacted copy ready. Review before sharing.")).catch(e=>setNotice(String(e)))}>Copy redacted</button>}
               {selected.clip_type==="image" && <button disabled={reading} className="quiet-button" onClick={()=>readPreview(selected.id)}>{reading?"Reading…":"Extract Text (OCR)"}</button>}
-              {selected.clip_type!=="file" && <button className="quiet-button" onClick={()=>setQrClip(selected)}><QrCode/>Share QR</button>}
+              {<button className="quiet-button" onClick={()=>setQrClip(selected)}><QrCode/>Share QR</button>}
             </div>
           </section>}
         </div>
-        <footer className="statusbar"><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd> {stack?"Paste next":"Quick Paste"}</span><span><kbd>Ctrl</kbd><kbd>K</kbd> New clip</span></footer>
+        <footer className="statusbar"><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd> {stack?"Paste next":"Quick Paste"}</span><span><kbd>Ctrl</kbd><kbd>H</kbd> Help & Guide</span></footer>
       </div>
 
+      {intro && <OnboardingTour close={()=>{localStorage.setItem(INTRO_KEY,"1");setIntro(false)}}/>}
+      {help && <HelpGuide close={()=>setHelp(false)} onImage={clip=>{setHelp(false);setClips(current=>current.some(c=>c.id===clip.id)?current:[clip,...current]);setSelectedId(clip.id);setLayout("list");}}/>}
       {/* Modals */}
       {popupState && (
         <QuickPopup

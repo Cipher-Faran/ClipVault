@@ -69,6 +69,7 @@ static SECRET_PATTERNS: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| 
 
 static CODE_PATTERNS: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
     vec![
+        ("expressions", Regex::new(r#"(?m)(?:\bconsole\.(?:log|warn|error)\s*\(|\bprint\s*\(|^\s*#include\s*[<"]|\b(?:int|void)\s+main\s*\(|^\s*\$[A-Za-z_]\w*\s*=)"#).unwrap()),
         ("rust", Regex::new(r"(?m)\b(?:fn\s+\w+\s*\(|pub\s+(?:fn|struct|enum|mod)\b|let\s+mut\b|impl\s+\w+)").unwrap()),
         ("js-ts", Regex::new(r"(?m)\b(?:function\s+\w+\s*\(|(?:const|let)\s+\w+\s*=|import\s+.*\s+from\s+|export\s+(?:default|const|function|interface|type)\b|=>\s*\{)").unwrap()),
         ("python", Regex::new(r"(?m)\b(?:def\s+\w+\s*\(.*\):|class\s+\w+(?:\(.*\))?:|from\s+\w+\s+import\b)").unwrap()),
@@ -138,6 +139,20 @@ pub fn classify(content: &str) -> ClassificationResult {
 pub fn classify_with_hint(content: &str, privacy_hint: bool) -> ClassificationResult {
     let trimmed = content.trim();
     let mut tags: Vec<String> = Vec::new();
+
+    // 6. Check Code patterns
+    for (lang_tag, re) in CODE_PATTERNS.iter() {
+        if re.is_match(trimmed) {
+            tags.push("code".to_string());
+            tags.push((*lang_tag).to_string());
+            return ClassificationResult {
+                category: "code".to_string(),
+                tags,
+                is_secret: false,
+                color_value: None,
+            };
+        }
+    }
 
     // 0. Windows clipboard privacy hint (e.g., password manager excluded content)
     if privacy_hint {
@@ -216,20 +231,6 @@ pub fn classify_with_hint(content: &str, privacy_hint: bool) -> ClassificationRe
             is_secret: true,
             color_value: None,
         };
-    }
-
-    // 6. Check Code patterns
-    for (lang_tag, re) in CODE_PATTERNS.iter() {
-        if re.is_match(trimmed) {
-            tags.push("code".to_string());
-            tags.push((*lang_tag).to_string());
-            return ClassificationResult {
-                category: "code".to_string(),
-                tags,
-                is_secret: false,
-                color_value: None,
-            };
-        }
     }
 
     // 7. Fallback inline email

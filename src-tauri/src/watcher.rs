@@ -24,6 +24,9 @@ mod win_fg {
     unsafe extern "system" {
         fn GetClipboardSequenceNumber() -> u32;
         fn GetAsyncKeyState(key: i32) -> i16;
+        fn GlobalAlloc(flags: u32, bytes: usize) -> Handle;
+        fn GlobalFree(memory: Handle) -> Handle;
+        fn SetClipboardData(format: u32, memory: Handle) -> Handle;
         fn GetClipboardOwner() -> Hwnd;
         fn GetForegroundWindow() -> Hwnd;
         fn GetWindowTextW(hwnd: Hwnd, lp_string: *mut u16, n_max_count: i32) -> i32;
@@ -241,6 +244,42 @@ mod win_fg {
             CloseClipboard();
             if paths.is_empty() { None } else { Some(paths) }
         }
+    }
+
+    pub fn copy_file(path: &str) -> Result<(), String> {
+        let data = super::file_drop_bytes(path);
+        unsafe {
+            let memory = GlobalAlloc(0x42, data.len());
+            if memory.is_null() {
+                return Err("Could not allocate clipboard data".into());
+            }
+            let ptr = GlobalLock(memory) as *mut u8;
+            if ptr.is_null() {
+                GlobalFree(memory);
+                return Err("Could not prepare clipboard".into());
+            }
+            std::ptr::copy_nonoverlapping(data.as_ptr(), ptr, data.len());
+            GlobalUnlock(memory);
+            let mut opened = false;
+            for _ in 0..10 {
+                if OpenClipboard(GetForegroundWindow()) != 0 {
+                    opened = true;
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            if !opened {
+                GlobalFree(memory);
+                return Err("Clipboard busy. Try copying again".into());
+            }
+            if EmptyClipboard() == 0 || SetClipboardData(CF_HDROP, memory).is_null() {
+                CloseClipboard();
+                GlobalFree(memory);
+                return Err("Could not copy file".into());
+            }
+            CloseClipboard();
+        }
+        Ok(())
     }
 
     pub fn descriptor(use_owner: bool) -> String {
@@ -521,6 +560,21 @@ pub fn start_clipboard_watcher(app: AppHandle) {
                             if item.burn_after_paste {
                                 arm(&state, [item.id], current);
                             }
+                            if state.stack.load(Ordering::SeqCst)
+                                && item.clip_type != "text"
+                                && !item.is_vault
+                            {
+                                let label = if item.clip_type == "image" {
+                                    "Screenshot".to_owned()
+                                } else {
+                                    Path::new(&item.content)
+                                        .file_name()
+                                        .unwrap_or_default()
+                                        .to_string_lossy()
+                                        .to_string()
+                                };
+                                let _ = app.emit_to("main", "stack-item", (item.id, label));
+                            }
                             let _ = app.emit("clip-added", item.id);
                         }
                     }
@@ -575,7 +629,9 @@ pub fn start_clipboard_watcher(app: AppHandle) {
                         previous_text = Some((current_hash.clone(), source, tick, now));
                     }
                     let privacy_hint = win_fg::has_clipboard_privacy_hint();
-                    let text = classifier::clean_link(&text);
+                    let cleaned = classifier::clean_link(&text);
+                    let url_cleaned = cleaned != text;
+                    let text = cleaned;
                     let classified = classifier::classify_with_hint(&text, privacy_hint);
                     let pass = state
                         .vault_passphrase
@@ -583,26 +639,50 @@ pub fn start_clipboard_watcher(app: AppHandle) {
                         .ok()
                         .and_then(|guard| guard.clone());
 
-                    let route_to_vault = classified.is_secret;
-                    let auto_ttl = if classified.is_secret { Some(60) } else { None };
+                    let chain = state.stack.load(Ordering::SeqCst);
+                    let route_to_vault = classified.is_secret && !chain;
+                    let auto_ttl = if route_to_vault && state.db.auto_destruct().unwrap_or(true) {
+                        Some(60)
+                    } else {
+                        None
+                    };
+                    let queue_hash = if chain {
+                        Some(format!(
+                            "queue:{}:{}",
+                            rand::random::<u64>(),
+                            crypto::hash_content(&text)
+                        ))
+                    } else if classified.category == "code" {
+                        Some(format!("code:{}", crypto::hash_content(&text)))
+                    } else {
+                        None
+                    };
                     let meta = serde_json::json!({
                         "source_app": source_name(&fg_app),
                         "color": classified.color_value,
+                        "url_cleaned":url_cleaned,
                     })
                     .to_string();
 
                     if let Ok(item) = state.db.insert_or_bump_rich_clip(
                         &text,
-                        &classified.category,
+                        if chain && classified.is_secret {
+                            "text"
+                        } else {
+                            &classified.category
+                        },
                         "text",
                         Some(&meta),
                         &classified.tags,
                         route_to_vault,
                         pass.as_deref(),
-                        None,
+                        queue_hash.as_deref(),
                         auto_ttl,
                     ) {
-                        if state.stack.load(Ordering::SeqCst) && !item.is_vault {
+                        if url_cleaned {
+                            let _ = app.emit("url-cleaned", ());
+                        }
+                        if chain && !item.is_vault {
                             let label = if item.expires_at.is_some() {
                                 "Timed clip".to_string()
                             } else {
@@ -612,6 +692,21 @@ pub fn start_clipboard_watcher(app: AppHandle) {
                         }
                         if item.burn_after_paste {
                             arm(&state, [item.id], current);
+                        }
+                        if state.stack.load(Ordering::SeqCst)
+                            && item.clip_type != "text"
+                            && !item.is_vault
+                        {
+                            let label = if item.clip_type == "image" {
+                                "Screenshot".to_owned()
+                            } else {
+                                Path::new(&item.content)
+                                    .file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .to_string()
+                            };
+                            let _ = app.emit_to("main", "stack-item", (item.id, label));
                         }
                         let _ = app.emit("clip-added", item.id);
                     }
@@ -672,6 +767,21 @@ pub fn start_clipboard_watcher(app: AppHandle) {
                     ) {
                         if item.burn_after_paste {
                             arm(&state, [item.id], current);
+                        }
+                        if state.stack.load(Ordering::SeqCst)
+                            && item.clip_type != "text"
+                            && !item.is_vault
+                        {
+                            let label = if item.clip_type == "image" {
+                                "Screenshot".to_owned()
+                            } else {
+                                Path::new(&item.content)
+                                    .file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .to_string()
+                            };
+                            let _ = app.emit_to("main", "stack-item", (item.id, label));
                         }
                         let _ = app.emit("clip-added", item.id);
                     }
@@ -753,4 +863,44 @@ fn detect_normal_paste_but_ignore_queue_shortcuts() {
     assert!(!is_paste(true, true, false, true, false));
     assert!(!is_paste(true, false, true, true, false));
     assert!(!is_paste(false, false, false, true, false));
+}
+
+#[cfg(any(windows, test))]
+fn file_drop_bytes(path: &str) -> Vec<u8> {
+    let mut data = Vec::new();
+    for value in [20u32, 0, 0, 0, 1] {
+        data.extend_from_slice(&value.to_le_bytes());
+    }
+    for value in path.encode_utf16().chain([0, 0]) {
+        data.extend_from_slice(&value.to_le_bytes());
+    }
+    data
+}
+pub fn copy_file(path: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        win_fg::copy_file(path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Err("File copy requires Windows".into())
+    }
+}
+#[test]
+fn file_drop_has_unicode_header_and_terminators() {
+    let data = file_drop_bytes("C:\\test.pdf");
+    assert_eq!(&data[..4], &20u32.to_le_bytes());
+    assert_eq!(&data[16..20], &1u32.to_le_bytes());
+    assert_eq!(&data[data.len() - 4..], &[0, 0, 0, 0]);
+    assert_eq!(
+        String::from_utf16(
+            &data[20..data.len() - 4]
+                .chunks_exact(2)
+                .map(|p| u16::from_le_bytes([p[0], p[1]]))
+                .collect::<Vec<_>>()
+        )
+        .unwrap(),
+        "C:\\test.pdf"
+    );
 }

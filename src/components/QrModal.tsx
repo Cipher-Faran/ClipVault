@@ -18,7 +18,7 @@ export const QrModal: React.FC<QrModalProps> = ({ clip, onClose }) => {
   const [error,setError] = useState("");
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    if (!clip || clip.clip_type !== "image") return;
+    if (!clip || !["image","file"].includes(clip.clip_type)) return;
     setNow(Date.now());
     setError("");
     const interval = window.setInterval(() => setNow(Date.now()), 1000);
@@ -28,7 +28,7 @@ export const QrModal: React.FC<QrModalProps> = ({ clip, onClose }) => {
     };
   }, [clip?.id]);
   if (!clip) return null;
-  const image = clip.clip_type === "image";
+  const image = ["image","file"].includes(clip.clip_type);
   const escapeField=(s:string)=>s.replace(/[\\;,:"]/g,"\\$&");
   const value = image ? (link?.id === clip.id && link.expires > now ? link.url : "") : wifi ? (ssid ? "WIFI:T:WPA;S:"+escapeField(ssid)+";P:"+escapeField(clip.content)+";;" : "") : clip.content;
   async function start() {
@@ -70,7 +70,7 @@ export const QrModal: React.FC<QrModalProps> = ({ clip, onClose }) => {
 
         {image ? (
           <div className="qr-share-controls">
-            <p>Connect your phone to the same Wi-Fi. Scan the QR code and save the image on your phone.</p>
+            <p>Connect your phone to the same Wi-Fi. Scan the QR code and download the file on your phone.</p>
             <p role="status">
               {value && link ? "Link expires in " + Math.max(0, Math.ceil((link.expires - now) / 1000)) + " seconds." : "Start a 2-minute sharing session."}
               {" "}Close this panel to stop sharing.

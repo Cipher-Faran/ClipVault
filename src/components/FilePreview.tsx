@@ -10,7 +10,7 @@ export function FilePreview({clip}:{clip:ClipItem}){
   let cancelled=false; let url=""; let destroy:(()=>void)|undefined;
   async function load(){try{
    const meta=JSON.parse(clip.metadata||"{}");
-   const ext=String(meta.extension||"").toLowerCase();
+   const ext=String(meta.extension || String(meta.file_path || clip.content).split(".").pop() || "").toLowerCase();
    const supported=["pdf","docx","xlsx","xls","csv","txt","md","json","log","xml","jpg","jpeg","png","gif","webp","bmp"];
    if(!supported.includes(ext)){setStatus("No built-in preview for this format. Use Reveal in folder from clip actions.");return;}
    const bytes=new Uint8Array(await invoke<number[]>("preview_file",{id:clip.id}));
