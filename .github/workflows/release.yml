@@ -1,0 +1,41 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/redact.test.mjs tests/components.test.mjs
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - run: npm run tauri build -- --bundles nsis
+      - name: Publish Windows installer
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag and application version differ" }
+          $setup = Get-Item src-tauri/target/release/bundle/nsis/*.exe
+          $portable = "ZyphClip_${version}_x64-portable.zip"
+          $files = Get-Item src-tauri/target/release/zyphclip.exe
+          $loader = "src-tauri/target/release/WebView2Loader.dll"
+          $paths = @($files.FullName)
+          if (Test-Path $loader) { $paths += $loader }
+          Compress-Archive -Path $paths -DestinationPath $portable
+          Get-FileHash -Path $setup.FullName,$portable -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)"
+          } | Set-Content SHA256SUMS.txt -Encoding ascii
+          gh release create $env:GITHUB_REF_NAME $setup.FullName $portable SHA256SUMS.txt --verify-tag --title "ZyphClip $version for Windows" --notes "Windows x64 installer. Includes clipboard history, private vault, light and dark modes, QR screenshot transfer, encrypted backup and paste queue. See README for shortcuts and setup."
