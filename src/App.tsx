@@ -487,7 +487,7 @@ function MainApp() {
       </div>
 
       {intro && <OnboardingTour close={()=>{localStorage.setItem(INTRO_KEY,"1");setIntro(false)}}/>}
-      {help && <HelpGuide close={()=>setHelp(false)} onImage={clip=>{setHelp(false);setClips(current=>current.some(c=>c.id===clip.id)?current:[clip,...current]);setSelectedId(clip.id);setLayout("list");}}/>}
+      {help && <HelpGuide close={()=>setHelp(false)}/>}
       {/* Modals */}
       {popupState && (
         <QuickPopup

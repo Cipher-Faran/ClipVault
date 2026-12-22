@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.0.2
 
+- Remove the screenshot gallery from Help & Guide.
 - Fix Help dialog sizing and initial scroll position.
 - Add a one-time introduction with anchored feature highlights, arrows and Skip/Next controls.
-
-- Add Help & Guide with screenshot gallery, guided steps and Ctrl + H.
+- Add Help & Guide with guided steps and Ctrl + H.
 - Register Ctrl + Shift + Q for Chain Mode and prioritize queue capture over automatic vault routing.
 - Route recognized code to Code and persist the Vault Auto-Destruct preference.
 - Add document QR sharing, visible card tools and capture/URL-cleaning feedback.

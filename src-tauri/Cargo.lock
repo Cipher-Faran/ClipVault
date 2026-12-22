@@ -5149,7 +5149,7 @@ dependencies = [
 
 [[package]]
 name = "zyphclip"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "aes-gcm",
  "arboard",

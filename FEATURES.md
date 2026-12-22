@@ -54,7 +54,7 @@ Windows x64 and Microsoft Edge WebView2 are required for the distributed build. 
 
 ## Help and capture controls
 
-- Ctrl + H or Help & Guide opens a nine-step walkthrough and the captured-screenshot gallery. Use Previous, Next, Finish or Skip Tour.
+- Ctrl + H or Help & Guide opens a nine-step feature walkthrough. Use Previous, Next, Finish or Skip Tour.
 - Ctrl + Shift + Q toggles Chain Mode. Ctrl + Shift + V pastes the next item while it is active. Text, copied files and screenshots join the queue. Sensitive text also enters normal history in this mode. Capture pause and app exclusions still apply.
 - Code-pattern detection takes precedence over automatic sensitive-text detection. Code containing credentials therefore stays outside the vault unless moved there explicitly.
 - Vault Auto-Destruct sits above Capture status. It persists between sessions and controls a 60-second timer for new vault captures. Existing timers are not cancelled by switching it off.

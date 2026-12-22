@@ -10,7 +10,7 @@ const steps=[
  ["chain","Paste in order","Ctrl + Shift + Q toggles Chain Mode. Copy your items, then press Ctrl + Shift + V once per destination field. Sensitive text also enters normal history in this mode."],
  ["cleaner","Clean and transform","URL Cleaner removes common tracking parameters. Text cards also offer Redact and Transform tools."],
  ["backup","Save your history","Create a password-protected backup and restore it from this panel."],
- ["help","Help whenever you need it","Open Help & Guide with Ctrl + H for feature instructions and your screenshot gallery. This automatic introduction appears only once."]
+ ["help","Help whenever you need it","Open Help & Guide with Ctrl + H for feature instructions. This automatic introduction appears only once."]
 ];
 export function OnboardingTour({close}:{close:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);const panel=useRef<HTMLDivElement>(null);
