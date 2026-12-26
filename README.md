@@ -1,94 +1,171 @@
-<img src="public/zyphclip.png" width="64" alt="ZyphClip icon">
+<div align="center">
+  <img src="public/zyphclip.png" width="72" height="72" alt="ZyphClip Windows clipboard manager icon" />
 
-# ZyphClip for Windows
+  <h1>ZyphClip for Windows</h1>
 
-ZyphClip is a local clipboard manager built with Tauri, Rust, SQLite, React and TypeScript. The Windows desktop app captures text, links, colors, screenshots and file paths. Search the library, pin a clip, or paste from history without switching windows.
+  <p><strong>A fast, privacy-first Windows clipboard manager with an encrypted vault, offline PDF/Word/Excel previews, OCR, QR generator, and tracking-link cleaner.</strong></p>
 
-[Download the latest release](https://github.com/Cipher-Faran/ZyphClip/releases/latest) · [Release notes](CHANGELOG.md) · [Report a bug](https://github.com/Cipher-Faran/ZyphClip/issues/new/choose)
+  <p>Built with <strong>Tauri v2, Rust, SQLite, React, and TypeScript</strong> — zero cloud sync, zero telemetry, and a small native footprint via WebView2.</p>
 
-## Highlights
+  <p>
+    <a href="https://github.com/Cipher-Faran/ZyphClip/releases/latest"><img src="https://img.shields.io/github/v/release/Cipher-Faran/ZyphClip?style=flat-square&logo=github&label=release" alt="Latest Release" /></a>
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6?style=flat-square&logo=windows&logoColor=white" alt="Platform Windows x64" />
+    <img src="https://img.shields.io/badge/built%20with-Tauri%20v2%20%2B%20Rust-24C8D8?style=flat-square&logo=tauri&logoColor=white" alt="Built with Tauri v2 and Rust" />
+    <img src="https://img.shields.io/github/repo-size/Cipher-Faran/ZyphClip?style=flat-square&label=repo%20size" alt="Repository Size" />
+    <img src="https://img.shields.io/badge/storage-100%25%20local%20SQLite-2EA043?style=flat-square" alt="100% Local SQLite Storage" />
+  </p>
 
-| Task | Where to start |
-| --- | --- |
-| Read a screenshot | Select the image and choose **Extract Text (OCR)** |
-| Fill several fields | **Paste queue → Start stack**, then copy each value |
-| Share a selection | **Select → Merge & copy** |
-| Reuse a reply | **New clip → Pin as quick snippet** |
-| Share a Wi-Fi password | Open **Share QR** and enter the network name |
+  <p>
+    <a href="https://github.com/Cipher-Faran/ZyphClip/releases/download/v1.0.2/ZyphClip_1.0.2_x64-setup.exe"><strong>Download Installer (.exe)</strong></a> ·
+    <a href="https://github.com/Cipher-Faran/ZyphClip/releases/download/v1.0.2/ZyphClip_1.0.2_x64-portable.zip"><strong>Portable (.zip)</strong></a> ·
+    <a href="#why-zyphclip">Why ZyphClip?</a> ·
+    <a href="#keyboard-shortcuts">Shortcuts</a> ·
+    <a href="#frequently-asked-questions">FAQ</a> ·
+    <a href="FEATURES.md">All Features</a>
+  </p>
+</div>
 
-## Windows download
+---
 
-Open [Releases](https://github.com/Cipher-Faran/ZyphClip/releases) to download the public Windows build. Download the Windows x64 setup executable and run it. A SHA-256 checksum accompanies the installer.
+## Quick Download & Installation
 
-1. Choose the x64 setup file to install ZyphClip, or extract the entire portable ZIP and run `zyphclip.exe` from the extracted folder. Keep the included DLL beside it. Both use the Microsoft Edge WebView2 runtime.
-2. Copy a short sentence. Open **All Clips** and select it to see the preview.
-3. Press **Ctrl + Shift + V** from a text editor, select the clip and press **Enter**.
-4. Closing the main window keeps capture running in the system tray. Choose **Quit** in the tray menu to exit.
+Latest stable build: **[ZyphClip v1.0.2 for Windows x64](https://github.com/Cipher-Faran/ZyphClip/releases/tag/v1.0.2)**
 
-To verify a downloaded executable in PowerShell, run `Get-FileHash .\ZyphClip*.* -Algorithm SHA256` from your download folder. Compare the result for that filename with `SHA256SUMS.txt` on the same release.
+| Package | Direct Download | Notes |
+| :--- | :--- | :--- |
+| **Setup Installer** | [ZyphClip_1.0.2_x64-setup.exe](https://github.com/Cipher-Faran/ZyphClip/releases/download/v1.0.2/ZyphClip_1.0.2_x64-setup.exe) | Recommended for daily use (4.09 MB) |
+| **Portable Archive** | [ZyphClip_1.0.2_x64-portable.zip](https://github.com/Cipher-Faran/ZyphClip/releases/download/v1.0.2/ZyphClip_1.0.2_x64-portable.zip) | Extract all files and run `zyphclip.exe` (5.17 MB) |
+| **Checksums** | [SHA256SUMS.txt](https://github.com/Cipher-Faran/ZyphClip/releases/download/v1.0.2/SHA256SUMS.txt) | SHA-256 verification file |
 
-The cyan and yellow icon is the Tauri framework mark included with the project template.
+1. Run the installer or extract the portable ZIP (keep the included DLL beside `zyphclip.exe`). Both use the **Microsoft Edge WebView2** runtime included on Windows 10/11.
+2. Copy any text, URL, color hex, screenshot, or file to populate **All Clips**.
+3. Press **`Ctrl + Shift + V`** inside any app to open Quick Paste (or paste the next queued item in Stack mode).
+4. Closing the window keeps ZyphClip running in the **system tray**; choose **Quit** from the tray menu to exit completely.
 
-Use the sun or moon in the toolbar to switch themes. List view opens a preview beside your history. Grid view keeps more clips visible at once.
+```powershell
+# Verify downloaded installer/archive integrity in PowerShell
+Get-FileHash .\ZyphClip*.* -Algorithm SHA256
+```
 
-## Where your screenshots live
+> **Windows SmartScreen notice:** Release binaries are currently unsigned, so SmartScreen may display an unrecognized-app prompt. Always verify the hash against `SHA256SUMS.txt`. See [Microsoft SmartScreen documentation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).
 
-Development, portable and installed builds share the same history when you launch them under the same Windows account. The app retains the existing Windows application data folder. A different Windows profile starts with its own data.
+---
 
-Starting with 0.1.2, newly captured and restored screenshots and previews use Windows account protection. Earlier PNG files and previews remain readable in their original format. A person using your signed-in Windows account can still see your history. See [Security](SECURITY.md) for details.
+## Why ZyphClip?
 
-Before switching versions, quit the older copy from the system tray. Use **Backup** in the current version to transfer history between accounts.
+A factual side-by-side comparison of **ZyphClip** against Windows' built-in clipboard history and established open-source Windows clipboard managers:
 
-## Screenshot transfer
+| Feature | ZyphClip (v1.0.2) | Windows `Win + V` | Ditto | CopyQ |
+| :--- | :---: | :---: | :---: | :---: |
+| **Desktop Stack** | Tauri v2 + Rust + WebView2 | Built into OS | Native C++ (MFC) | Qt (C++) |
+| **100% Local Storage** | SQLite + Windows DPAPI images | Optional cloud sync | Local SQLite | Local files |
+| **Offline Image OCR** | Built-in (Windows OCR) | No | No | Via external plugin |
+| **Offline File Previews (PDF, DOCX, XLS/XLSX, CSV)** | Built-in (up to 20 MB) | No | No | Basic text/image |
+| **Passphrase Vault + 60s Auto-Destruct** | Built-in | No | No | Partial (encryption plugin) |
+| **Burn-After-Paste Clips** | Built-in | No | No | No |
+| **Auto-Strip URL Tracking Params (`utm_*`, `gclid`, `fbclid`)** | Built-in | No | No | Manual script |
+| **Copy Redacted (emails, phones, IPs, keys)** | Built-in | No | No | Manual script |
+| **QR Code Generator (Text, WPA Wi-Fi, 2-min LAN File/Image)** | Built-in | No | No | No |
+| **Paste Stack / Chain Mode (FIFO queue)** | Built-in (`Ctrl + Shift + Q`) | No | No | Scripting/commands |
+| **Multi-Clip Merge & Copy** | Built-in | No | Basic | Built-in |
+| **Clipboard Replacement / Hijack Alerts** | Built-in | No | No | No |
+| **Encrypted Backup & Restore** | Built-in (history + images) | No | Manual DB copy | Export/import |
+| **Cross-Platform** | Windows x64 | Windows only | Windows only | Windows, macOS, Linux |
 
-Select an image and choose **Share QR**, then **Share for 2 minutes**. Scan the code with a phone on the same trusted Wi-Fi network. The phone browser shows the image and a **Save PNG** link. Keep the QR panel open. Anyone who has the link and network access can fetch the image over HTTP during the session. Close the panel or choose **Stop sharing** to revoke the link early. Starting a new session replaces the previous link.
+---
 
-## Shortcuts
+## Feature Highlights
+
+| Task | How to do it |
+| :--- | :--- |
+| **Extract text from a screenshot** | Select the image clip and click **Extract Text (OCR)** |
+| **Preview copied documents** | Switch to list view and select a `.pdf`, `.docx`, `.xls`/`.xlsx`, `.csv`, image, or text file (up to 20 MB) |
+| **Fill multiple form fields in sequence** | Open **Paste queue → Start stack**, copy each value in order, then press `Ctrl + Shift + V` per field |
+| **Combine several text clips** | Use **Select → Merge & copy** to join them with line breaks |
+| **Share Wi-Fi or transfer a file to phone** | Open **Share QR** for text/WPA Wi-Fi codes, or **Share for 2 minutes** for a temporary LAN HTTP download |
+| **Strip tracking junk from URLs** | Automatic on captured and copied HTTP links (`utm_*`, `si`, `gclid`, `fbclid`) |
+| **Redact sensitive snippets before sharing** | Click **Copy redacted** to mask emails, phone numbers, IPs, and common API key patterns |
+| **Transform text inline** | Pretty-print JSON, encode/decode Base64, clean plain text, or change case |
+
+---
+
+## Keyboard Shortcuts
 
 | Shortcut | Action |
-| --- | --- |
-| Ctrl + Shift + V | Paste next when Stack is on. Otherwise open Quick Paste. Use the arrows to select a clip and Enter to paste. |
-| Ctrl + Alt + I | Pause or resume capture. The sidebar shows Capture paused. |
-| Ctrl + Alt + V | Paste the next queued text clip into the focused Windows application. |
-| Ctrl + F | Focus history search. |
-| Ctrl + K | Create a clip manually. |
+| :--- | :--- |
+| `Ctrl + Shift + V` | Paste next item when **Stack / Chain Mode** is active; otherwise open **Quick Paste** |
+| `Ctrl + Shift + Q` | Toggle **Chain Mode** (queues text, copied files, and screenshots) |
+| `Ctrl + Alt + I` | Pause or resume clipboard capture |
+| `Ctrl + Alt + V` | Paste the next queued text clip into the active window |
+| `Ctrl + F` | Focus history search |
+| `Ctrl + K` | Create a new clip or pinned quick snippet |
+| `Ctrl + H` | Open the built-in **Help & Guide** walkthrough |
 
-## Working with history
+---
 
-- Recopying a captured item updates its timestamp and preserves its pin. Filter by content type, local copy date or source application. Windows records the source when available. Earlier clips may have no source.
-- Choose **Add to queue** on text clips in the order you want to paste them. Use **Paste queue** to review or remove entries.
-- **Paste queue → Start stack** adds captured non-vault text in copy order, including repeats. Press **Ctrl + Shift + V** once per field. Stop the stack to restore Quick Paste. Clear the queue to discard remaining entries.
-- Use **Select** to pick text cards in order, then **Merge & copy** to separate them with line breaks. **New clip → Pin as quick snippet** keeps a template at the top.
-- On an image, open **… → Extract Text (OCR)**. Windows reads the full image locally using an installed OCR language. Pause video and copy a frame as an image first.
-- Use the QR icon for text or links. For WPA Wi-Fi, choose **Use clip as Wi-Fi password** and enter the exact network name.
-- Captured HTTP links and links copied from history drop common tracking fields including utm_*, si, gclid and fbclid. Review links that depend on those parameters. The capture process leaves the source app’s clipboard unchanged.
-- **Copy redacted** replaces recognizable email addresses, phone numbers, IPs and common key formats with [REDACTED]. Review the output before sharing.  The original stays in history.
-- **Private Vault** uses a master passphrase. Detected private text is skipped while the vault is locked. Timed clips show a countdown. Burn after paste removes the record on Quick Paste, queue paste or detected Ctrl + V / Shift + Insert on Windows. Keyboard detection cannot confirm whether a field accepted the paste. Mouse menus and custom shortcuts may go undetected.
-- **Backup** saves a password-protected archive to Downloads. Restore merges entries, skips duplicates and expired clips, and includes saved screenshots. File clips reference their original paths. Unlock the vault for archives containing private clips.
-- ZyphClip warns about rapid clipboard replacements after copying. On Windows it also checks for a quick change between source apps without intervening user input. Legitimate clipboard managers can trigger a warning.
-- Use a clip's QR action to share short text offline, or its transform menu for JSON, Base64 and case conversion. Configure excluded applications from the sidebar settings.
+## Privacy, Security & Data Storage
+
+- **Offline-first architecture:** All captured text, links, colors, screenshots, and file references live locally inside your Windows user profile. No account or external server is required.
+- **Protected screenshots:** Starting with `0.1.2`, newly captured and restored screenshots and thumbnails use Windows account protection.
+- **Private Vault & self-destruct timers:** Lock sensitive entries behind a master passphrase, enable a persistent 60-second **Vault Auto-Destruct** timer for new vault captures, or use **Burn after paste** for one-time entries.
+- **Clipboard replacement warnings:** Detects rapid unexpected clipboard replacements and cross-app changes without intervening user input.
+- **Password-protected backups:** Export and restore your history and saved screenshots as an encrypted archive in Downloads.
+
+Full details: [SECURITY.md](SECURITY.md).
+
+---
+
+## Frequently Asked Questions
+
+### Is ZyphClip completely offline and private?
+Yes. ZyphClip stores your clipboard history and screenshots locally in your Windows user profile without cloud sync or telemetry. OCR runs locally using Windows OCR language packs, and LAN QR sharing sends files directly over your own trusted Wi-Fi network for up to two minutes.
+
+### How lightweight is ZyphClip on RAM and disk?
+Because ZyphClip is built with **Tauri v2 and Rust** instead of bundling Chromium/Electron, the installer is only **~4.1 MB** and reuses Windows' existing Edge WebView2 runtime. SQLite keeps history indexing fast even as your library grows.
+
+### How does the self-destruct Private Vault work?
+You protect sensitive text with a master passphrase. Enabling **Vault Auto-Destruct** applies a **60-second expiration timer** to new vault captures. **Burn after paste** removes a clip on Quick Paste, queue paste, or detected `Ctrl + V` / `Shift + Insert` presses. (Mouse-menu pastes and custom shortcuts cannot always be detected.)
+
+### Does ZyphClip remove URL tracking parameters automatically?
+Yes. Captured HTTP links and links copied from history automatically strip common tracking fields such as `utm_*`, `si`, `gclid`, and `fbclid`. The capture listener does not overwrite the source application's active clipboard.
+
+### Can ZyphClip preview Office and PDF files without opening them?
+Yes. In list view, selecting a copied file opens a local side preview supporting images (`JPG`, `PNG`, `GIF`, `WebP`, `BMP`), the first PDF page, Word `.docx` text, Excel `.xls`/`.xlsx` worksheets (up to 200 rows × 30 columns), CSV, and plain text files up to **20 MB**.
+
+### Can ZyphClip read text from screenshots offline?
+Yes. Select any captured image and choose **Extract Text (OCR)**. It uses Windows' built-in OCR engine and whatever OCR languages are installed on your PC—no API key or internet connection needed.
+
+### How does ZyphClip compare to Ditto and CopyQ?
+Ditto is a lightweight C++ Windows clipboard tool focused on classic text/image history, and CopyQ is a cross-platform Qt tool known for scripting. ZyphClip focuses specifically on modern Windows productivity out of the box—bundling offline OCR, PDF/DOCX/XLSX previews, a passphrase vault with auto-destruct timers, URL tracking cleanup, redaction, and LAN QR sharing without plugins or scripts.
+
+### Which operating systems are supported?
+The distributed release targets **Windows 10/11 (x64)** because direct paste, source-app detection, file capture, and OCR rely on native Win32 APIs and WebView2.
+
+---
 
 ## Troubleshooting
 
 | Symptom | What to check |
-| --- | --- |
-| A shortcut does nothing | Quit any other running instance and check for another application using the same keys. |
-| A clip is missing | Check the capture switch, active filters, app exclusions and vault state. |
-| Phone cannot open the preview | Check that the link is fresh, both devices are on the same local network and the network allows devices to reach one another. |
-| Restore requires a PIN | Set up or unlock the destination vault before importing private entries. The backup password is separate. |
+| :--- | :--- |
+| **A shortcut does nothing** | Quit any duplicate running instance and check if another app registered the same hotkey. |
+| **A clip is missing** | Check capture status (`Ctrl + Alt + I`), active filters, excluded apps, and vault lock state. |
+| **Phone cannot open QR link** | Confirm the 2-minute session is active, both devices share the same Wi-Fi network, and AP isolation is off. |
+| **Restore asks for a PIN** | Unlock or initialize the destination Private Vault before importing private entries (separate from the backup password). |
 
-See [Security and data storage](SECURITY.md) and [Contributing](CONTRIBUTING.md).
+---
 
-## Development
+## Build from Source
 
-Install Node.js, npm, a Rust toolchain and the [Tauri desktop prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. Windows direct paste, clipboard source detection and copied-file capture use Win32 APIs.
+Prerequisites: **Node.js**, **npm**, **Rust toolchain**, and [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```sh
+git clone https://github.com/Cipher-Faran/ZyphClip.git
+cd ZyphClip
 npm ci
 npm run tauri dev
 ```
 
-To check the frontend and run the Rust regression suite:
+Run build and test suites:
 
 ```sh
 npm run build
@@ -96,12 +173,12 @@ node --test tests/redact.test.mjs tests/components.test.mjs
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
-The React interface is in `src/`. Clipboard capture, classification, vault storage and Tauri commands are in `src-tauri/src/`.
+- `src/` — React 19, TypeScript, Tailwind CSS v4 UI
+- `src-tauri/src/` — Rust / Tauri v2 backend (Win32 capture, SQLite, OCR, vault, LAN QR server)
+- `tests/` — Unit tests for redaction and UI components
 
-## File previews
+---
 
-In list view, select a copied file to preview it beside history. Images, the first PDF page, Word DOCX text, Excel XLS/XLSX worksheets and text files are supported locally. Spreadsheet previews show up to 200 rows and 30 columns. Files must remain accessible and be under 20 MB. Unsupported formats can be located through Reveal in folder. Legacy storage identifiers remain for upgrade compatibility.
+## Contributing & Security
 
-## Windows publisher warning
-
-The installer is currently unsigned. Windows SmartScreen may show an unrecognized-app warning. A Defender scan does not establish publisher identity. We do not disable Windows protection. Production signing requires a trusted publisher certificate or managed signing account. See [Microsoft guidance](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) for guidelines and reporting.
